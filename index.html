@@ -44,6 +44,10 @@
 
     <!-- レース管理（追加・削除）ボタン -->
     <div class="flex flex-wrap justify-end gap-2">
+      <button id="autoFetchAllBtn" onclick="autoFetchAllRaces()"
+        class="text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 px-3 py-1.5 rounded-xl transition shadow">
+        ⚡ 全レース一括自動取得
+      </button>
       <button onclick="openBulkImportModal()"
         class="text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-3 py-1.5 rounded-xl transition">
         📋 コピペで一括追加
@@ -120,6 +124,10 @@
         <h3 class="text-sm font-bold text-white flex items-center gap-2">
           <span>📈 最新オッズを記録して予測更新</span>
         </h3>
+        <button id="autoFetchBtn" onclick="autoFetchLatestOdds()"
+          class="w-full bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-extrabold py-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
+          <span>🔄 最新オッズを自動取得（Canvas用・AI検索）</span>
+        </button>
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <label class="block text-[11px] text-slate-400 mb-1">時刻 (HH:MM)</label>
@@ -248,24 +256,115 @@
   <script>
     // 各レースの初期データ（これまでの実測値ベース）
     const initialRaces = {
+      maya_s_sat: {
+        id: 'maya_s_sat',
+        label: '阪神10R 摩耶S (土)',
+        shortLabel: '摩耶S(土)',
+        horse: '2番 インザモーメント',
+        postTime: '14:45',
+        targetTime: '14:30',
+        estWinProb: 0.085,
+        minOddsLine: 14.2,
+        history: [
+          { time: '10:00', odds: 15.9 }
+        ]
+      },
+      nakayama_daishogai_sat: {
+        id: 'nakayama_daishogai_sat',
+        label: '中山10R 中山大障害 (土)',
+        shortLabel: '大障害(土)',
+        horse: '10番 シホノスペランツァ (森一馬)',
+        postTime: '15:01',
+        targetTime: '14:46',
+        estWinProb: 0.08,
+        minOddsLine: 15.0,
+        history: [
+          { time: '06:52', odds: 16.5 }
+        ]
+      },
+      hanshin_c_sat: {
+        id: 'hanshin_c_sat',
+        label: '阪神11R 阪神C (土)',
+        shortLabel: '阪神C(土)',
+        horse: '13番 ウインマーベル (三浦皇成)',
+        postTime: '15:20',
+        targetTime: '15:05',
+        estWinProb: 0.10,
+        minOddsLine: 12.0,
+        history: [
+          { time: '10:00', odds: 13.8 }
+        ]
+      },
       hopeful: {
         id: 'hopeful',
-        label: '中山11R ホープフルS',
-        shortLabel: 'ホープフルS',
+        label: '中山11R ホープフルS (土)',
+        shortLabel: 'ホープフルS(土)',
         horse: '11番 スタースポット (C.ルメール)',
         postTime: '15:45',
-        targetTime: '15:30', // 発走15分前の判定時刻
-        estWinProb: 0.09,    // 客観推定勝率 9.0%
-        minOddsLine: 13.5,   // EV 1.20相当の基準ライン
+        targetTime: '15:30',
+        estWinProb: 0.09,
+        minOddsLine: 13.5,
         history: [
           { time: '06:30', odds: 18.2 },
           { time: '09:57', odds: 13.6 }
         ]
       },
+      grateful: {
+        id: 'grateful',
+        label: '中山12R グレイトフルS (土)',
+        shortLabel: 'グレイトフルS(土)',
+        horse: '1番 チャリングクロス (石川裕紀人)',
+        postTime: '16:25',
+        targetTime: '16:10',
+        estWinProb: 0.12,
+        minOddsLine: 10.0,
+        history: [
+          { time: '10:00', odds: 10.9 }
+        ]
+      },
+      thankful_s_sun: {
+        id: 'thankful_s_sun',
+        label: '阪神10R サンクフルS (日)',
+        shortLabel: 'サンクフルS(日)',
+        horse: 'クルミナーレ',
+        postTime: '14:35',
+        targetTime: '14:20',
+        estWinProb: 0.09,
+        minOddsLine: 13.3,
+        history: [
+          { time: '10:00', odds: 14.5 }
+        ]
+      },
+      farewell_s_sun: {
+        id: 'farewell_s_sun',
+        label: '中山10R フェアウェルS (日)',
+        shortLabel: 'フェアウェルS(日)',
+        horse: 'フウセツ (大野拓弥)',
+        postTime: '14:50',
+        targetTime: '14:35',
+        estWinProb: 0.11,
+        minOddsLine: 10.9,
+        history: [
+          { time: '10:00', odds: 10.3 }
+        ]
+      },
+      galaxy_s_sun: {
+        id: 'galaxy_s_sun',
+        label: '阪神11R ギャラクシーS (日)',
+        shortLabel: 'ギャラクシーS(日)',
+        horse: 'ナイトアクアリウム (長岡禎仁)',
+        postTime: '15:15',
+        targetTime: '15:00',
+        estWinProb: 0.075,
+        minOddsLine: 16.0,
+        history: [
+          { time: '10:00', odds: 17.5 }
+        ]
+      },
       arima: {
         id: 'arima',
         label: '中山11R 有馬記念 (日)',
-        shortLabel: '有馬記念',
+        shortLabel: '有馬記念(日)',
         horse: '5番 ファミリータイム (菅原明良)',
         postTime: '15:40',
         targetTime: '15:25',
@@ -275,37 +374,11 @@
           { time: '06:30', odds: 21.4 },
           { time: '09:57', odds: 22.9 }
         ]
-      },
-      hanshinCup: {
-        id: 'hanshinCup',
-        label: '阪神11R 阪神カップ',
-        shortLabel: '阪神カップ',
-        horse: '13番 ウインマーベル',
-        postTime: '15:20',
-        targetTime: '15:05',
-        estWinProb: 0.10,
-        minOddsLine: 12.0,
-        history: [
-          { time: '08:00', odds: 13.8 }
-        ]
-      },
-      grateful: {
-        id: 'grateful',
-        label: '中山12R グレイトフルS',
-        shortLabel: 'グレイトフルS',
-        horse: '1番 チャリングクロス',
-        postTime: '16:25',
-        targetTime: '16:10',
-        estWinProb: 0.12,
-        minOddsLine: 10.0,
-        history: [
-          { time: '08:30', odds: 10.9 }
-        ]
       }
     };
 
     // ローカル状態（ディープコピー）
-    const STORAGE_KEY_RACES = 'odds_tracker_races_v1';
+    const STORAGE_KEY_RACES = 'odds_tracker_races_v2';
     const STORAGE_KEY_BANKROLL = 'odds_tracker_bankroll_v1';
 
     function loadSavedState() {
@@ -346,48 +419,75 @@
 
     // 分数を HH:MM に変換
     function minutesToTime(m) {
-      const clamped = Math.max(0, Math.min(24 * 60 - 1, Math.round(m)));
-      const hh = String(Math.floor(clamped / 60)).padStart(2, '0');
-      const mm = String(clamped % 60).padStart(2, '0');
-      return `${hh}:${mm}`;
+      const hh = Math.floor(m / 60);
+      const mm = Math.round(m % 60);
+      return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
     }
 
-    // 線形回帰で傾き(slope)と切片(intercept)を計算
-    function computeRegression(points) {
-      if (points.length < 2) {
-        return { slope: 0, intercept: points[0]?.y || 10 };
+    // 最小二乗法による線形回帰（傾きと切片を算出）
+    function computeRegression(pts) {
+      if (pts.length < 2) {
+        return { slope: 0, intercept: pts.length === 1 ? pts[0].y : 0 };
       }
-      const n = points.length;
+      const n = pts.length;
       let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
-      for (const p of points) {
+      for (const p of pts) {
         sumX += p.x;
         sumY += p.y;
         sumXY += p.x * p.y;
         sumXX += p.x * p.x;
       }
       const denom = n * sumXX - sumX * sumX;
-      if (denom === 0) return { slope: 0, intercept: sumY / n };
+      if (denom === 0) {
+        return { slope: 0, intercept: sumY / n };
+      }
       const slope = (n * sumXY - sumX * sumY) / denom;
       const intercept = (sumY - slope * sumX) / n;
       return { slope, intercept };
     }
 
-    // タブ描画
+    // 各レースの判定ステータス（タブの色分け用）を計算
+    function getRaceStatus(race) {
+      const sorted = [...race.history].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
+      const pts = sorted.map(h => ({ x: timeToMinutes(h.time), y: h.odds }));
+      const latest = sorted[sorted.length - 1];
+      const targetMin = timeToMinutes(race.targetTime);
+      const { slope, intercept } = computeRegression(pts);
+      const predictedOdds = Math.max(1.0, Math.min(150.0, Number((slope * targetMin + intercept).toFixed(1))));
+
+      if (pts.length < 2) {
+        return { key: 'wait', badge: '要観測', dot: 'bg-slate-400', border: 'border-slate-700', bg: 'bg-slate-900', text: 'text-slate-300' };
+      } else if (latest.odds < race.minOddsLine) {
+        return { key: 'ng', badge: '✕割れ', dot: 'bg-rose-500', border: 'border-rose-500/60', bg: 'bg-rose-950/50', text: 'text-rose-200' };
+      } else if (predictedOdds < race.minOddsLine) {
+        return { key: 'warn', badge: '△懸念', dot: 'bg-amber-400', border: 'border-amber-500/60', bg: 'bg-amber-950/40', text: 'text-amber-200' };
+      } else {
+        return { key: 'ok', badge: '◎維持', dot: 'bg-emerald-400', border: 'border-emerald-500/60', bg: 'bg-emerald-950/50', text: 'text-emerald-200' };
+      }
+    }
+
+    // タブ描画（選択しなくても色で状況が一目でわかる）
     function renderTabs() {
       const container = document.getElementById('raceTabs');
       container.innerHTML = '';
       Object.values(races).forEach(r => {
         const isActive = r.id === activeRaceId;
+        const status = getRaceStatus(r);
         const btn = document.createElement('button');
         btn.onclick = () => {
           activeRaceId = r.id;
           renderTabs();
           recalculateAndRender();
         };
-        btn.className = isActive
-          ? 'py-2 px-2 rounded-xl text-xs font-extrabold bg-amber-400 text-slate-950 shadow transition'
-          : 'py-2 px-2 rounded-xl text-xs font-bold bg-slate-900 text-slate-400 border border-slate-800 hover:text-white transition';
-        btn.innerText = r.shortLabel;
+        const activeRing = isActive ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-950' : 'opacity-90 hover:opacity-100';
+        btn.className = `py-2 px-2.5 rounded-xl text-xs font-extrabold border transition flex items-center justify-between gap-1 ${status.bg} ${status.border} ${status.text} ${activeRing}`;
+        btn.innerHTML = `
+          <span class="flex items-center gap-1.5 truncate">
+            <span class="w-2 h-2 rounded-full flex-shrink-0 ${status.dot}"></span>
+            <span class="truncate">${r.shortLabel}</span>
+          </span>
+          <span class="text-[10px] opacity-80 flex-shrink-0">${status.badge}</span>
+        `;
         container.appendChild(btn);
       });
     }
@@ -611,6 +711,136 @@
       msg.innerText = `✓ ${time} のオッズ (${odds.toFixed(1)}倍) を反映しました`;
       msg.className = 'text-[11px] text-emerald-400 h-4';
       recalculateAndRender();
+    }
+
+    // Canvasランタイム上で最新単勝オッズを自動取得する機能
+    async function autoFetchLatestOdds() {
+      const race = races[activeRaceId];
+      const btn = document.getElementById('autoFetchBtn');
+      const msg = document.getElementById('feedbackMsg');
+      const originalText = btn.innerHTML;
+
+      // 現在時刻を入力欄にセット
+      const now = new Date();
+      const nowStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      document.getElementById('inputTime').value = nowStr;
+
+      btn.disabled = true;
+      btn.innerHTML = '<span>⏳ 最新オッズを検索中...</span>';
+      msg.innerText = `${race.shortLabel}（${race.horse}）の最新単勝オッズを検索しています...`;
+      msg.className = 'text-[11px] text-amber-300 h-4';
+
+      const apiKey = ""; // Canvas runtime supplies API key
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+
+      const payload = {
+        contents: [{
+          role: 'user',
+          parts: [{
+            text: `2026年12月26日〜27日開催の「${race.label}」に出走する「${race.horse}」の最新の単勝オッズ（倍率の数値のみ、例: 13.6）をWeb検索で調べてください。数値だけ返してください。`
+          }]
+        }],
+        tools: [{ google_search: {} }]
+      };
+
+      try {
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join(' ') || '';
+        const match = text.match(/(\d+(?:\.\d+)?)/);
+        if (match) {
+          const fetchedOdds = parseFloat(match[1]);
+          if (fetchedOdds >= 1.0 && fetchedOdds <= 500.0) {
+            document.getElementById('inputOdds').value = fetchedOdds.toFixed(1);
+            addOddsPoint();
+            msg.innerText = `✓ 自動取得成功: ${nowStr} / ${fetchedOdds.toFixed(1)}倍`;
+            msg.className = 'text-[11px] text-emerald-400 h-4';
+            return;
+          }
+        }
+        throw new Error('オッズ数値を抽出できませんでした');
+      } catch (e) {
+        console.warn('Auto fetch failed:', e);
+        msg.innerText = '※自動取得できない環境です。オッズを入力して追加してください';
+        msg.className = 'text-[11px] text-rose-400 h-4';
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+    }
+
+    // 全レースの最新オッズをボタン1回で順番に自動取得して一括更新
+    async function autoFetchAllRaces() {
+      const btn = document.getElementById('autoFetchAllBtn');
+      const msg = document.getElementById('feedbackMsg');
+      const originalText = btn.innerHTML;
+      const raceIds = Object.keys(races);
+
+      btn.disabled = true;
+      let successCount = 0;
+
+      for (let i = 0; i < raceIds.length; i++) {
+        const id = raceIds[i];
+        const race = races[id];
+        btn.innerHTML = `⏳ 取得中 (${i + 1}/${raceIds.length})...`;
+        msg.innerText = `${race.shortLabel} の最新オッズを自動取得中...`;
+        msg.className = 'text-[11px] text-amber-300 h-4';
+
+        activeRaceId = id;
+        renderTabs();
+        recalculateAndRender();
+
+        const now = new Date();
+        const nowStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+        const payload = {
+          contents: [{
+            role: 'user',
+            parts: [{
+              text: `2026年12月26日〜27日開催の「${race.label}」に出走する「${race.horse}」の最新の単勝オッズ（倍率の数値のみ、例: 13.6）をWeb検索で調べてください。数値だけ返してください。`
+            }]
+          }],
+          tools: [{ google_search: {} }]
+        };
+
+        try {
+          const res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join(' ') || '';
+          const match = text.match(/(\d+(?:\.\d+)?)/);
+          if (match) {
+            const fetchedOdds = parseFloat(match[1]);
+            if (fetchedOdds >= 1.0 && fetchedOdds <= 500.0) {
+              const existing = race.history.find(h => h.time === nowStr);
+              if (existing) {
+                existing.odds = fetchedOdds;
+              } else {
+                race.history.push({ time: nowStr, odds: fetchedOdds });
+              }
+              successCount++;
+              recalculateAndRender();
+            }
+          }
+        } catch (e) {
+          console.warn(`Auto fetch failed for ${race.shortLabel}:`, e);
+        }
+      }
+
+      btn.disabled = false;
+      btn.innerHTML = originalText;
+      msg.innerText = `✓ 一括更新完了（${successCount}/${raceIds.length}レース取得）`;
+      msg.className = successCount > 0 ? 'text-[11px] text-emerald-400 h-4' : 'text-[11px] text-rose-400 h-4';
     }
 
     function removeOddsPoint(idx) {
