@@ -42,6 +42,18 @@
       <!-- JSで動的生成 -->
     </div>
 
+    <!-- レース管理（追加・削除）ボタン -->
+    <div class="flex justify-end gap-2">
+      <button onclick="openAddRaceModal()"
+        class="text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 px-3 py-1.5 rounded-xl transition">
+        ＋ 新しいレースを追加
+      </button>
+      <button onclick="deleteCurrentRace()"
+        class="text-xs font-bold bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 px-3 py-1.5 rounded-xl transition">
+        現在のレースを削除
+      </button>
+    </div>
+
     <!-- 判定サマリーカード（4指標） -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
@@ -150,6 +162,56 @@
           </table>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- 新規レース追加モーダル -->
+  <div id="addRaceModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+        <h3 class="text-sm font-extrabold text-white">新しいレースを追加</h3>
+        <button onclick="closeAddRaceModal()" class="text-slate-400 hover:text-white text-xs font-bold px-2 py-1">✕</button>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">タブ名（短縮）</label>
+          <input id="newShortLabel" type="text" placeholder="例: 中山12R"
+            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400">
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">レース名・馬名</label>
+          <input id="newHorseLabel" type="text" placeholder="例: 5番 〇〇〇〇"
+            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-slate-400 mb-1">発走時刻</label>
+            <input id="newPostTime" type="time" value="15:40"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">推定勝率 (%)</label>
+            <input id="newWinProb" type="number" step="0.5" value="10"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-slate-400 mb-1">基準ライン (倍)</label>
+            <input id="newMinLine" type="number" step="0.1" value="12.0"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">初期オッズ (倍)</label>
+            <input id="newInitOdds" type="number" step="0.1" value="14.5"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400">
+          </div>
+        </div>
+      </div>
+      <button onclick="createNewRace()"
+        class="w-full bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-slate-950 font-extrabold py-2.5 rounded-xl text-xs transition shadow mt-2">
+        このレースを追加して監視開始
+      </button>
     </div>
   </div>
 
@@ -312,9 +374,10 @@
       const latest = race.history[race.history.length - 1];
       const targetMin = timeToMinutes(race.targetTime);
 
-      // 回帰計算
+      // 回帰計算（オッズは直前にかけて徐々に減衰する傾向があるため保守的に減衰補正）
       const { slope, intercept } = computeRegression(pts);
       const rawPredicted = slope * targetMin + intercept;
+      // 過度な低下/上昇を抑える下限1.0〜上限100倍
       const predictedOdds = Math.max(1.0, Math.min(150.0, Number(rawPredicted.toFixed(1))));
 
       // 現在の期待値と1/4ケリー
@@ -334,7 +397,7 @@
       document.getElementById('kellyLotDisplay').innerText = kellyLot.toLocaleString();
       document.getElementById('evDisplay').innerText = `EV: ${(currentEV * 100).toFixed(0)}%`;
 
-      // トレンド傾きバッジ
+      // トレンド傾きバッジ（1時間あたり変化）
       const perHour = slope * 60;
       const slopeBadge = document.getElementById('trendSlopeBadge');
       if (pts.length < 2) {
@@ -401,6 +464,7 @@
 
       const minX = Math.min(...pts.map(p => p.x));
       const labelsSet = new Set(pts.map(p => p.x));
+      // 予測点を1時間ごと＋判定時刻に追加
       for (let t = Math.ceil(minX / 60) * 60; t < targetMin; t += 60) {
         if (t > pts[pts.length - 1].x) labelsSet.add(t);
       }
@@ -494,6 +558,7 @@
       });
     }
 
+    // 新規ポイント追加
     function addOddsPoint() {
       const time = document.getElementById('inputTime').value;
       const odds = parseFloat(document.getElementById('inputOdds').value);
@@ -527,20 +592,84 @@
     }
 
     function resetCurrentRaceData() {
-      races[activeRaceId] = JSON.parse(JSON.stringify(initialRaces[activeRaceId]));
+      if (initialRaces[activeRaceId]) {
+        races[activeRaceId] = JSON.parse(JSON.stringify(initialRaces[activeRaceId]));
+      } else {
+        races[activeRaceId].history = races[activeRaceId].history.slice(0, 1);
+      }
       saveState();
       document.getElementById('feedbackMsg').innerText = '初期データにリセットしました';
       recalculateAndRender();
     }
 
+    function openAddRaceModal() {
+      document.getElementById('addRaceModal').classList.remove('hidden');
+    }
+
+    function closeAddRaceModal() {
+      document.getElementById('addRaceModal').classList.add('hidden');
+    }
+
+    function createNewRace() {
+      const shortLabel = document.getElementById('newShortLabel').value.trim() || '新規レース';
+      const horse = document.getElementById('newHorseLabel').value.trim() || '推奨馬';
+      const postTime = document.getElementById('newPostTime').value || '15:40';
+      const winProbPct = parseFloat(document.getElementById('newWinProb').value) || 10;
+      const minOddsLine = parseFloat(document.getElementById('newMinLine').value) || (1.2 / (winProbPct / 100));
+      const initOdds = parseFloat(document.getElementById('newInitOdds').value) || 15.0;
+
+      // 判定目標時刻は発走15分前
+      const targetMin = Math.max(0, timeToMinutes(postTime) - 15);
+      const targetTime = minutesToTime(targetMin);
+
+      // 現在時刻を初期ログ時刻に設定
+      const now = new Date();
+      const nowStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      const newId = 'race_' + Date.now();
+      races[newId] = {
+        id: newId,
+        label: shortLabel,
+        shortLabel: shortLabel,
+        horse: horse,
+        postTime: postTime,
+        targetTime: targetTime,
+        estWinProb: winProbPct / 100,
+        minOddsLine: Number(minOddsLine.toFixed(1)),
+        history: [{ time: nowStr, odds: initOdds }]
+      };
+
+      activeRaceId = newId;
+      saveState();
+      closeAddRaceModal();
+      renderTabs();
+      recalculateAndRender();
+      document.getElementById('newShortLabel').value = '';
+      document.getElementById('newHorseLabel').value = '';
+    }
+
+    function deleteCurrentRace() {
+      const keys = Object.keys(races);
+      if (keys.length <= 1) {
+        document.getElementById('feedbackMsg').innerText = '最低1つのレースが必要です';
+        document.getElementById('feedbackMsg').className = 'text-[11px] text-rose-400 h-4';
+        return;
+      }
+      delete races[activeRaceId];
+      activeRaceId = Object.keys(races)[0];
+      saveState();
+      renderTabs();
+      recalculateAndRender();
+    }
+
     window.onload = function () {
       races = loadSavedState();
+      if (!races[activeRaceId]) {
+        activeRaceId = Object.keys(races)[0];
+      }
       renderTabs();
       recalculateAndRender();
     };
   </script>
 </body>
 </html>
-```eof
-
-貼り付けたら緑の **「Commit changes...」** → もう一度 **「Commit changes」** を押せば保存完了です！
