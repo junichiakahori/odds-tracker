@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>オッズ推移トラッカー＆維持ライン予測</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for interactive trend & prediction chart -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', 'Noto Sans JP', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-3 sm:p-6">
+
+  <div class="max-w-4xl mx-auto space-y-4">
+    <!-- ヘッダー -->
+    <header class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-[10px] font-bold px-2 py-0.5 rounded-full">TIME-SERIES TRACKER</span>
+          <span class="text-xs text-slate-400">2026年12月26日(土)〜27日(日)</span>
+        </div>
+        <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-tight">オッズ推移グラフ＆ライン維持予測</h1>
+      </div>
+      <div class="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+        <span class="text-xs text-slate-400">軍資金:</span>
+        <input id="bankrollInput" type="number" value="100000" step="10000"
+          class="bg-transparent text-amber-400 font-bold text-sm w-24 text-right focus:outline-none border-b border-slate-700 focus:border-amber-400"
+          onchange="recalculateAndRender()">
+        <span class="text-xs text-slate-400">円</span>
+      </div>
+    </header>
+
+    <!-- レース選択タブ -->
+    <div id="raceTabs" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <!-- JSで動的生成 -->
+    </div>
+
+    <!-- 判定サマリーカード（4指標） -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+        <p class="text-[11px] text-slate-400 mb-1">現在オッズ / 基準ライン</p>
+        <div class="flex items-baseline gap-1.5">
+          <span id="currentOddsDisplay" class="text-2xl font-extrabold text-white">--</span>
+          <span class="text-xs text-slate-400">倍</span>
+          <span id="lineOddsDisplay" class="text-xs font-bold text-amber-400 ml-auto">線: --倍</span>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+        <p class="text-[11px] text-slate-400 mb-1">発走15分前 予測オッズ</p>
+        <div class="flex items-baseline gap-1.5">
+          <span id="predictedOddsDisplay" class="text-2xl font-extrabold text-cyan-400">--</span>
+          <span class="text-xs text-slate-400">倍</span>
+          <span id="trendSlopeBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded ml-auto">--</span>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+        <p class="text-[11px] text-slate-400 mb-1">維持見極め判定</p>
+        <div id="verdictBadge" class="inline-flex items-center gap-1.5 text-sm font-black px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 mt-0.5">
+          計算中...
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+        <p class="text-[11px] text-slate-400 mb-1">現在1/4ケリー適正ロット</p>
+        <div class="flex items-baseline gap-1.5">
+          <span id="kellyLotDisplay" class="text-2xl font-extrabold text-emerald-400">--</span>
+          <span class="text-xs text-slate-400">円</span>
+          <span id="evDisplay" class="text-[11px] font-bold text-slate-300 ml-auto">EV: --</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- メイングラフエリア -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 id="chartTitle" class="text-sm sm:text-base font-bold text-white">--</h2>
+          <p id="chartSubtitle" class="text-[11px] text-slate-400">実測推移（実線）・回帰予測（破線）・EV1.20基準ライン（赤点線）</p>
+        </div>
+        <div class="flex items-center gap-3 text-[11px]">
+          <span class="flex items-center gap-1 text-slate-300"><span class="w-2.5 h-0.5 bg-cyan-400 inline-block"></span>実測</span>
+          <span class="flex items-center gap-1 text-slate-300"><span class="w-2.5 h-0.5 bg-indigo-400 border-b border-dashed inline-block"></span>予測</span>
+          <span class="flex items-center gap-1 text-rose-400"><span class="w-2.5 h-0.5 bg-rose-500 inline-block"></span>EV1.20線</span>
+        </div>
+      </div>
+      <div class="relative w-full h-64 sm:h-80">
+        <canvas id="oddsChart"></canvas>
+      </div>
+    </div>
+
+    <!-- 新規オッズ追加フォーム & 履歴テーブル -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- 入力フォーム -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <span>📈 最新オッズを記録して予測更新</span>
+        </h3>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">時刻 (HH:MM)</label>
+            <input id="inputTime" type="time" value="12:00"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-400">
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">単勝オッズ (倍)</label>
+            <input id="inputOdds" type="number" step="0.1" placeholder="例: 13.2"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-400">
+          </div>
+        </div>
+        <button onclick="addOddsPoint()"
+          class="w-full bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-slate-950 font-extrabold py-2.5 rounded-xl text-sm transition shadow">
+          データを追加してライン維持を再予測
+        </button>
+        <div id="feedbackMsg" class="text-[11px] text-emerald-400 h-4"></div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-[11px] text-slate-300 leading-relaxed" id="insightBox">
+          分析コメントを生成中...
+        </div>
+      </div>
+
+      <!-- 観測ログ一覧 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-bold text-white">観測データ履歴</h3>
+          <button onclick="resetCurrentRaceData()" class="text-[10px] text-slate-400 hover:text-amber-400 border border-slate-700 px-2 py-0.5 rounded-lg transition">
+            初期値に戻す
+          </button>
+        </div>
+        <div class="overflow-y-auto max-h-48">
+          <table class="w-full text-xs text-left">
+            <thead class="text-[10px] text-slate-400 border-b border-slate-800 sticky top-0 bg-slate-900">
+              <tr>
+                <th class="py-1.5 px-2">時刻</th>
+                <th class="py-1.5 px-2">単勝オッズ</th>
+                <th class="py-1.5 px-2">EV</th>
+                <th class="py-1.5 px-2 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-slate-800/60">
+              <!-- JSで生成 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 各レースの初期データ（これまでの実測値ベース）
+    const initialRaces = {
+      hopeful: {
+        id: 'hopeful',
+        label: '中山11R ホープフルS',
+        shortLabel: 'ホープフルS',
+        horse: '11番 スタースポット (C.ルメール)',
+        postTime: '15:45',
+        targetTime: '15:30', // 発走15分前の判定時刻
+        estWinProb: 0.09,    // 客観推定勝率 9.0%
+        minOddsLine: 13.5,   // EV 1.20相当の基準ライン
+        history: [
+          { time: '06:30', odds: 18.2 },
+          { time: '09:57', odds: 13.6 }
+        ]
+      },
+      arima: {
+        id: 'arima',
+        label: '中山11R 有馬記念 (日)',
+        shortLabel: '有馬記念',
+        horse: '5番 ファミリータイム (菅原明良)',
+        postTime: '15:40',
+        targetTime: '15:25',
+        estWinProb: 0.07,
+        minOddsLine: 17.5,
+        history: [
+          { time: '06:30', odds: 21.4 },
+          { time: '09:57', odds: 22.9 }
+        ]
+      },
+      hanshinCup: {
+        id: 'hanshinCup',
+        label: '阪神11R 阪神カップ',
+        shortLabel: '阪神カップ',
+        horse: '13番 ウインマーベル',
+        postTime: '15:20',
+        targetTime: '15:05',
+        estWinProb: 0.10,
+        minOddsLine: 12.0,
+        history: [
+          { time: '08:00', odds: 13.8 }
+        ]
+      },
+      grateful: {
+        id: 'grateful',
+        label: '中山12R グレイトフルS',
+        shortLabel: 'グレイトフルS',
+        horse: '1番 チャリングクロス',
+        postTime: '16:25',
+        targetTime: '16:10',
+        estWinProb: 0.12,
+        minOddsLine: 10.0,
+        history: [
+          { time: '08:30', odds: 10.9 }
+        ]
+      }
+    };
+
+    // ローカル状態（ディープコピー）
+    const STORAGE_KEY_RACES = 'odds_tracker_races_v1';
+    const STORAGE_KEY_BANKROLL = 'odds_tracker_bankroll_v1';
+
+    function loadSavedState() {
+      try {
+        const savedRaces = localStorage.getItem(STORAGE_KEY_RACES);
+        const savedBankroll = localStorage.getItem(STORAGE_KEY_BANKROLL);
+        if (savedBankroll) {
+          document.getElementById('bankrollInput').value = savedBankroll;
+        }
+        if (savedRaces) {
+          return JSON.parse(savedRaces);
+        }
+      } catch (e) {
+        console.warn('localStorage load failed:', e);
+      }
+      return JSON.parse(JSON.stringify(initialRaces));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_RACES, JSON.stringify(races));
+        const bankroll = document.getElementById('bankrollInput').value;
+        localStorage.setItem(STORAGE_KEY_BANKROLL, bankroll);
+      } catch (e) {
+        console.warn('localStorage save failed:', e);
+      }
+    }
+
+    let races = JSON.parse(JSON.stringify(initialRaces));
+    let activeRaceId = 'hopeful';
+    let chartInstance = null;
+
+    // HH:MM を「当日0時からの分数」に変換
+    function timeToMinutes(t) {
+      const [hh, mm] = t.split(':').map(Number);
+      return hh * 60 + mm;
+    }
+
+    // 分数を HH:MM に変換
+    function minutesToTime(m) {
+      const clamped = Math.max(0, Math.min(24 * 60 - 1, Math.round(m)));
+      const hh = String(Math.floor(clamped / 60)).padStart(2, '0');
+      const mm = String(clamped % 60).padStart(2, '0');
+      return `${hh}:${mm}`;
+    }
+
+    // 線形回帰で傾き(slope)と切片(intercept)を計算
+    function computeRegression(points) {
+      if (points.length < 2) {
+        return { slope: 0, intercept: points[0]?.y || 10 };
+      }
+      const n = points.length;
+      let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+      for (const p of points) {
+        sumX += p.x;
+        sumY += p.y;
+        sumXY += p.x * p.y;
+        sumXX += p.x * p.x;
+      }
+      const denom = n * sumXX - sumX * sumX;
+      if (denom === 0) return { slope: 0, intercept: sumY / n };
+      const slope = (n * sumXY - sumX * sumY) / denom;
+      const intercept = (sumY - slope * sumX) / n;
+      return { slope, intercept };
+    }
+
+    // タブ描画
+    function renderTabs() {
+      const container = document.getElementById('raceTabs');
+      container.innerHTML = '';
+      Object.values(races).forEach(r => {
+        const isActive = r.id === activeRaceId;
+        const btn = document.createElement('button');
+        btn.onclick = () => {
+          activeRaceId = r.id;
+          renderTabs();
+          recalculateAndRender();
+        };
+        btn.className = isActive
+          ? 'py-2 px-2 rounded-xl text-xs font-extrabold bg-amber-400 text-slate-950 shadow transition'
+          : 'py-2 px-2 rounded-xl text-xs font-bold bg-slate-900 text-slate-400 border border-slate-800 hover:text-white transition';
+        btn.innerText = r.shortLabel;
+        container.appendChild(btn);
+      });
+    }
+
+    // 予測・ケリー計算・グラフ描画
+    function recalculateAndRender() {
+      const race = races[activeRaceId];
+      const bankroll = Number(document.getElementById('bankrollInput').value) || 100000;
+      saveState();
+      // 時刻昇順ソート
+      race.history.sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
+
+      const pts = race.history.map(h => ({ x: timeToMinutes(h.time), y: h.odds }));
+      const latest = race.history[race.history.length - 1];
+      const targetMin = timeToMinutes(race.targetTime);
+
+      // 回帰計算
+      const { slope, intercept } = computeRegression(pts);
+      const rawPredicted = slope * targetMin + intercept;
+      const predictedOdds = Math.max(1.0, Math.min(150.0, Number(rawPredicted.toFixed(1))));
+
+      // 現在の期待値と1/4ケリー
+      const currentEV = race.estWinProb * latest.odds;
+      const b = latest.odds - 1;
+      const q = 1 - race.estWinProb;
+      const fStar = (b * race.estWinProb - q) / b;
+      const fQuarter = Math.max(0, fStar * 0.25);
+      const kellyLot = Math.floor((bankroll * fQuarter) / 100) * 100;
+
+      // UI更新
+      document.getElementById('chartTitle').innerText = `${race.label} — ${race.horse}`;
+      document.getElementById('chartSubtitle').innerText = `推定勝率 ${(race.estWinProb * 100).toFixed(1)}% / 判定目標: ${race.targetTime} (発走${race.postTime})`;
+      document.getElementById('currentOddsDisplay').innerText = latest.odds.toFixed(1);
+      document.getElementById('lineOddsDisplay').innerText = `線: ${race.minOddsLine.toFixed(1)}倍`;
+      document.getElementById('predictedOddsDisplay').innerText = predictedOdds.toFixed(1);
+      document.getElementById('kellyLotDisplay').innerText = kellyLot.toLocaleString();
+      document.getElementById('evDisplay').innerText = `EV: ${(currentEV * 100).toFixed(0)}%`;
+
+      // トレンド傾きバッジ
+      const perHour = slope * 60;
+      const slopeBadge = document.getElementById('trendSlopeBadge');
+      if (pts.length < 2) {
+        slopeBadge.innerText = 'データ不足';
+        slopeBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded ml-auto bg-slate-800 text-slate-400';
+      } else if (perHour < -0.1) {
+        slopeBadge.innerText = `${perHour.toFixed(2)}/h ▼`;
+        slopeBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded ml-auto bg-rose-500/20 text-rose-300';
+      } else if (perHour > 0.1) {
+        slopeBadge.innerText = `+${perHour.toFixed(2)}/h ▲`;
+        slopeBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded ml-auto bg-emerald-500/20 text-emerald-300';
+      } else {
+        slopeBadge.innerText = '横ばい →';
+        slopeBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded ml-auto bg-slate-700 text-slate-200';
+      }
+
+      // 維持見極め判定
+      const verdictEl = document.getElementById('verdictBadge');
+      const insightEl = document.getElementById('insightBox');
+      if (pts.length < 2) {
+        verdictEl.innerText = '要追加観測';
+        verdictEl.className = 'inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 mt-0.5';
+        insightEl.innerHTML = `現在は <b>1点のみ</b> のデータです。あと1〜2時間後に最新オッズを1点追加すると、発走15分前（${race.targetTime}）の予測線と見極め判定が自動で描かれます。`;
+      } else if (latest.odds < race.minOddsLine) {
+        verdictEl.innerText = '✕ 既に割れ（見送り）';
+        verdictEl.className = 'inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40 mt-0.5';
+        insightEl.innerHTML = `現在オッズ（<b>${latest.odds.toFixed(1)}倍</b>）がすでに基準ライン（${race.minOddsLine.toFixed(1)}倍）を下回っています。期待値割れのため現時点では <b>完全見送り（0円）</b> です。`;
+      } else if (predictedOdds < race.minOddsLine) {
+        verdictEl.innerText = '△ 低下懸念（様子見）';
+        verdictEl.className = 'inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 mt-0.5';
+        insightEl.innerHTML = `現在は基準をクリアしていますが、<b>1時間あたり ${perHour.toFixed(2)}倍のペースで低下中</b>。このまま推移すると ${race.targetTime} には <b>${predictedOdds.toFixed(1)}倍</b> まで割れる計算です。今は買わず直前まで監視を推奨します。`;
+      } else {
+        verdictEl.innerText = '◎ 維持見込み（買い）';
+        verdictEl.className = 'inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 mt-0.5';
+        insightEl.innerHTML = `基準ライン（${race.minOddsLine.toFixed(1)}倍）を安定して上回る推移です。予測オッズは <b>${predictedOdds.toFixed(1)}倍</b> と維持見込みが高く、現在の適正ロットは <b>${kellyLot.toLocaleString()}円</b> です。`;
+      }
+
+      // 履歴テーブル描画
+      const tbody = document.getElementById('historyTableBody');
+      tbody.innerHTML = '';
+      race.history.forEach((h, idx) => {
+        const ev = race.estWinProb * h.odds;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-1.5 px-2 font-mono text-slate-300">${h.time}</td>
+          <td class="py-1.5 px-2 font-bold text-white">${h.odds.toFixed(1)}倍</td>
+          <td class="py-1.5 px-2 font-bold ${ev >= 1.2 ? 'text-emerald-400' : 'text-rose-400'}">${(ev * 100).toFixed(0)}%</td>
+          <td class="py-1.5 px-2 text-right">
+            ${race.history.length > 1
+              ? `<button onclick="removeOddsPoint(${idx})" class="text-[10px] text-slate-500 hover:text-rose-400">削除</button>`
+              : `<span class="text-[10px] text-slate-600">固定</span>`}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Chart.js描画
+      renderChart(race, pts, slope, intercept, targetMin, predictedOdds);
+    }
+
+    function renderChart(race, pts, slope, intercept, targetMin, predictedOdds) {
+      const ctx = document.getElementById('oddsChart').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+
+      const minX = Math.min(...pts.map(p => p.x));
+      const labelsSet = new Set(pts.map(p => p.x));
+      for (let t = Math.ceil(minX / 60) * 60; t < targetMin; t += 60) {
+        if (t > pts[pts.length - 1].x) labelsSet.add(t);
+      }
+      labelsSet.add(targetMin);
+      const sortedX = Array.from(labelsSet).sort((a, b) => a - b);
+      const labels = sortedX.map(minutesToTime);
+
+      const actualData = sortedX.map(x => {
+        const found = pts.find(p => p.x === x);
+        return found ? found.y : null;
+      });
+
+      const predictedData = sortedX.map(x => {
+        if (pts.length < 2) return null;
+        if (x < pts[pts.length - 1].x) return null;
+        const val = slope * x + intercept;
+        return Math.max(1.0, Number(val.toFixed(1)));
+      });
+
+      const lineData = sortedX.map(() => race.minOddsLine);
+
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: '実測オッズ',
+              data: actualData,
+              borderColor: '#22d3ee',
+              backgroundColor: 'rgba(34, 211, 238, 0.15)',
+              borderWidth: 3,
+              pointRadius: 5,
+              pointBackgroundColor: '#22d3ee',
+              spanGaps: true,
+              tension: 0.15
+            },
+            {
+              label: '予測トレンド',
+              data: predictedData,
+              borderColor: '#818cf8',
+              borderWidth: 2.5,
+              borderDash: [6, 5],
+              pointRadius: 4,
+              pointBackgroundColor: '#818cf8',
+              spanGaps: true
+            },
+            {
+              label: `EV1.20基準 (${race.minOddsLine}倍)`,
+              data: lineData,
+              borderColor: '#f43f5e',
+              borderWidth: 2,
+              borderDash: [3, 3],
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              titleColor: '#f8fafc',
+              bodyColor: '#cbd5e1',
+              borderColor: '#334155',
+              borderWidth: 1,
+              callbacks: {
+                label: (ctx) => ctx.parsed.y !== null ? `${ctx.dataset.label}: ${ctx.parsed.y}倍` : ''
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(148, 163, 184, 0.08)' },
+              ticks: { color: '#94a3b8', font: { size: 11 } }
+            },
+            y: {
+              grid: { color: 'rgba(148, 163, 184, 0.08)' },
+              ticks: {
+                color: '#94a3b8',
+                font: { size: 11 },
+                callback: (v) => `${v}倍`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function addOddsPoint() {
+      const time = document.getElementById('inputTime').value;
+      const odds = parseFloat(document.getElementById('inputOdds').value);
+      const msg = document.getElementById('feedbackMsg');
+
+      if (!time || isNaN(odds) || odds < 1.0) {
+        msg.innerText = '有効な時刻と1.0以上のオッズを入力してください';
+        msg.className = 'text-[11px] text-rose-400 h-4';
+        return;
+      }
+
+      const race = races[activeRaceId];
+      const existing = race.history.find(h => h.time === time);
+      if (existing) {
+        existing.odds = odds;
+      } else {
+        race.history.push({ time, odds });
+      }
+      document.getElementById('inputOdds').value = '';
+      msg.innerText = `✓ ${time} のオッズ (${odds.toFixed(1)}倍) を反映しました`;
+      msg.className = 'text-[11px] text-emerald-400 h-4';
+      recalculateAndRender();
+    }
+
+    function removeOddsPoint(idx) {
+      const race = races[activeRaceId];
+      if (race.history.length > 1) {
+        race.history.splice(idx, 1);
+        recalculateAndRender();
+      }
+    }
+
+    function resetCurrentRaceData() {
+      races[activeRaceId] = JSON.parse(JSON.stringify(initialRaces[activeRaceId]));
+      saveState();
+      document.getElementById('feedbackMsg').innerText = '初期データにリセットしました';
+      recalculateAndRender();
+    }
+
+    window.onload = function () {
+      races = loadSavedState();
+      renderTabs();
+      recalculateAndRender();
+    };
+  </script>
+</body>
+</html>
+```eof
+
+貼り付けたら緑の **「Commit changes...」** → もう一度 **「Commit changes」** を押せば保存完了です！
